@@ -24,7 +24,7 @@ The results and learning curves are documented below.
 
 **Upcoming Work**
 
-Model compression has started with 8-bit quantization (see Phase 3). The next stage is inference benchmarking, followed by an analysis of the trade-offs between accuracy, storage requirements, and inference speed.
+Both models have been compressed with 8-bit quantization (see Phase 3), and the inference speed of all four versions has been measured (see Phase 4). The next stage is an analysis of the trade-offs between accuracy, storage requirements, and inference speed.
 
 ## Technologies
 
@@ -138,7 +138,7 @@ The SimpleCNN achieved 5.17 percentage points higher validation accuracy while u
 
 These results describe the specific architectures and training configurations evaluated in this project. They do not establish that SimpleCNN is generally more efficient than MobileNetV3.
 
-Inference latency and runtime memory usage have not yet been benchmarked.
+Inference latency is reported in Phase 4. Runtime memory usage has not yet been benchmarked.
 
 ### MobileNetV3 Learning-Rate Experiments
 
@@ -223,14 +223,31 @@ The value range of each layer was measured on 1,000 images from the training spl
 
 | Model             | Accuracy (32-bit) | Accuracy (8-bit) | Size (32-bit) | Size (8-bit) | Size reduction |
 | ----------------- | ----------------: | ---------------: | ------------: | -----------: | -------------: |
-| SimpleCNN         |            68.28% |           68.19% |     103.0 KiB |     31.0 KiB |          3.32× |
-| MobileNetV3-Small |            63.11% |           63.02% |   6,099.0 KiB |  1,611.4 KiB |          3.78× |
+| SimpleCNN         |            68.28% |           68.26% |     103.0 KiB |     31.0 KiB |          3.32× |
+| MobileNetV3-Small |            63.11% |           62.85% |   6,099.0 KiB |  1,611.4 KiB |          3.78× |
 
-Both models lost 0.09 percentage points of validation accuracy. The 8-bit model predicted the same class as the original on 97.93% of validation images for SimpleCNN and 93.17% for MobileNetV3-Small.
+Validation accuracy fell by 0.02 percentage points for SimpleCNN and 0.26 for MobileNetV3-Small. The 8-bit model predicted the same class as the original on 98.00% of validation images for SimpleCNN and 93.21% for MobileNetV3-Small.
 
 The size reduction is below the theoretical 4× because bias values stay in 32-bit format and each file also stores scaling values and metadata.
 
-These results were measured with PyTorch 2.15.0 and its QNNPACK backend on a Linux x86-64 machine. Inference speed has not been measured yet.
+These results were measured with PyTorch 2.15.0 and its QNNPACK backend on an Apple M5 MacBook Air.
+
+## Phase 4: Inference Speed
+
+**Status: Completed — December 2026**
+
+The 32-bit and 8-bit versions of both models were timed on the CPU of an Apple M5 MacBook Air, using one thread and one image at a time. Each model was timed on 2,000 runs, split into 20 rounds in which the four models took turns. Warm-up runs were not counted.
+
+| Model             | Version | Median time per image | 95th percentile |
+| ----------------- | ------- | --------------------: | --------------: |
+| SimpleCNN         | 32-bit  |              0.082 ms |        0.087 ms |
+| SimpleCNN         | 8-bit   |              0.082 ms |        0.091 ms |
+| MobileNetV3-Small | 32-bit  |              2.877 ms |        2.925 ms |
+| MobileNetV3-Small | 8-bit   |              1.003 ms |        1.037 ms |
+
+Quantization made MobileNetV3-Small 2.87 times faster but did not change the median time of SimpleCNN. The 8-bit MobileNetV3-Small still took about 12 times as long per image as SimpleCNN.
+
+The MobileNetV3-Small speedup does not come only from using 8-bit numbers. Quantization also merges the batch normalization layers into the convolutions, while the 32-bit model runs them separately. The two effects were not measured separately.
 
 ## Reproducing the Experiments
 
@@ -290,6 +307,16 @@ python quantize_models.py
 
 The script saves the 8-bit checkpoints in `checkpoints/` and the measurements in `results/quantization_int8_results.json`. Add `--overwrite` to replace the files from an earlier run.
 
+### Inference Speed
+
+After quantization, time the 32-bit and 8-bit models:
+
+```bash
+python benchmark_latency.py
+```
+
+The script saves the timings in `results/latency_results.json`. Add `--overwrite` to replace them.
+
 ### Analysis and Verification
 
 The repository includes scripts for:
@@ -307,11 +334,10 @@ Saved model checkpoints are stored locally and excluded from Git version control
 - Models were trained from random initialization rather than pretrained weights.
 - The architectures differ substantially in parameter count and design.
 - SimpleCNN and MobileNetV3 were trained on different devices, so their training times are not directly comparable.
-- Inference latency, memory consumption, and energy efficiency have not yet been evaluated.
+- Inference latency was measured on a laptop CPU with one thread, so it does not predict the speed on a phone, microcontroller, or other edge device.
+- Memory consumption and energy efficiency have not yet been evaluated.
 - Hyperparameter tuning was exploratory rather than exhaustive.
 
 ## Next Steps
 
-The next step is inference benchmarking of the 32-bit and 8-bit models on consistent hardware.
-
-The final analysis will examine the trade-offs among classification accuracy, model storage size, inference latency, and practical edge deployment constraints.
+The next step is the final analysis, which will examine the trade-offs among classification accuracy, model storage size, inference latency, and practical edge deployment constraints.
