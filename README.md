@@ -22,9 +22,11 @@ The first stage of the project focused on learning PyTorch, implementing a basel
 
 The results and learning curves are documented below.
 
-**Upcoming Work**
+**December 2026 — Compression, Speed, and Trade-Offs**
 
-Both models have been compressed with 8-bit quantization (see Phase 3), and the inference speed of all four versions has been measured (see Phase 4). All four have also been scored once on the official test set (see Phase 5). The next stage is an analysis of the trade-offs between accuracy, storage requirements, and inference speed.
+Both models were compressed with 8-bit quantization (Phase 3), and all four versions were timed (Phase 4) and scored once on the official test set (Phase 5). Phase 6 compares their accuracy, size, and speed. All planned phases are complete.
+
+**Main result:** the 8-bit SimpleCNN is the best choice of the four for a small device. It reaches 68.55% test accuracy with a 31.0 KiB file and takes 0.082 ms per image on a laptop CPU.
 
 ## Technologies
 
@@ -213,7 +215,7 @@ This confirms that the saved model weights reproduce the validation accuracies r
 
 ## Phase 3: Model Compression
 
-**Status: In progress — December 2026**
+**Status: Completed — December 2026**
 
 ### 8-bit Quantization
 
@@ -265,6 +267,33 @@ The 32-bit and 8-bit versions of both models were scored once on the 10,000 offi
 All test accuracies are within 0.8 percentage points of the validation accuracies, and SimpleCNN remains the more accurate model. Its lead over MobileNetV3-Small is 5.95 percentage points for the 32-bit versions and 6.46 for the 8-bit versions.
 
 On the test set, quantization did not change the accuracy of SimpleCNN and lowered that of MobileNetV3-Small by 0.51 percentage points.
+
+## Phase 6: Trade-Off Analysis
+
+**Status: Completed — December 2026**
+
+This phase brings together the test accuracy from Phase 5, the file size from Phase 3, and the median time per image from Phase 4.
+
+![Test accuracy, file size and time per image for the four models](figures/model_trade_offs.png)
+
+| Model             | Version | Test accuracy |        Size | Median time per image |
+| ----------------- | ------- | ------------: | ----------: | --------------------: |
+| SimpleCNN         | 32-bit  |        68.55% |   103.0 KiB |              0.082 ms |
+| SimpleCNN         | 8-bit   |        68.55% |    31.0 KiB |              0.082 ms |
+| MobileNetV3-Small | 32-bit  |        62.60% | 6,099.0 KiB |              2.877 ms |
+| MobileNetV3-Small | 8-bit   |        62.09% | 1,611.4 KiB |              1.003 ms |
+
+### What Each Choice Costs
+
+- **SimpleCNN or MobileNetV3-Small:** There is no trade-off between the two architectures here. SimpleCNN is more accurate, smaller, and faster in both versions.
+- **Compressing SimpleCNN:** The file becomes 3.32 times smaller, with the same test accuracy and the same median time.
+- **Compressing MobileNetV3-Small:** This is the only real trade-off. The model becomes 3.78 times smaller and 2.87 times faster but loses 0.51 percentage points of test accuracy.
+
+### Conclusion
+
+Of these four models, the **8-bit SimpleCNN** is the best choice for a small device. Compared with the 8-bit MobileNetV3-Small, its test accuracy is 6.46 percentage points higher, its file is about 52 times smaller, and it takes about one twelfth of the time per image. The validation accuracies from Phase 3 lead to the same choice, so it does not depend on the test scores.
+
+This does not mean that SimpleCNN is better than MobileNetV3 in general. MobileNetV3 was designed for much larger images, and it reduces a 32×32 image to a single position before classifying it. This probably explains part of its lower accuracy, but it was not tested here. Each architecture was also trained only once, and speed was measured on a laptop, so the times on a real edge device could differ.
 
 ## Reproducing the Experiments
 
@@ -344,6 +373,16 @@ python evaluate_test_set.py
 
 The script first checks that the models reproduce their saved validation accuracies, then saves the test scores in `results/test_set_results.json`. It does not run the test again if that file exists. Use `--check-only` to run only the validation check.
 
+### Trade-Off Chart
+
+Create the chart in Phase 6 from the saved results:
+
+```bash
+python plot_trade_offs.py
+```
+
+The script reads the test, latency, and quantization files in `results/` and saves `figures/model_trade_offs.png`. It does not run any model.
+
 ### Analysis and Verification
 
 The repository includes scripts for:
@@ -365,6 +404,11 @@ Saved model checkpoints are stored locally and excluded from Git version control
 - Memory consumption and energy efficiency have not yet been evaluated.
 - Hyperparameter tuning was exploratory rather than exhaustive.
 
-## Next Steps
+## Possible Extensions
 
-The next step is the final analysis, which will examine the trade-offs among classification accuracy, model storage size, inference latency, and practical edge deployment constraints.
+The planned work is complete. These ideas could extend it:
+
+- Measure speed, memory use, and energy on a real edge device, such as a Raspberry Pi.
+- Train each architecture with several random seeds to see how much the accuracies vary.
+- Adapt MobileNetV3 to 32×32 images by shrinking them less in the early layers, to test the explanation in Phase 6.
+- Try other compression methods, such as pruning.
