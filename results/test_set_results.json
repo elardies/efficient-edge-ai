@@ -1,0 +1,29 @@
+{
+    "dataset": "official CIFAR-10 test set",
+    "test_images": 10000,
+    "torch_version": "2.15.0",
+    "backend_8bit": "qnnpack",
+    "machine": "Darwin arm64",
+    "models": {
+        "SimpleCNN 32-bit": {
+            "checkpoint": "baseline_cnn_best.pth",
+            "val_accuracy": 68.28,
+            "test_accuracy": 68.55
+        },
+        "SimpleCNN 8-bit": {
+            "checkpoint": "baseline_cnn_int8.pth",
+            "val_accuracy": 68.26,
+            "test_accuracy": 68.55
+        },
+        "MobileNetV3-Small 32-bit": {
+            "checkpoint": "mobilenet_v3_lr001_best.pth",
+            "val_accuracy": 63.11,
+            "test_accuracy": 62.6
+        },
+        "MobileNetV3-Small 8-bit": {
+            "checkpoint": "mobilenet_v3_lr001_int8.pth",
+            "val_accuracy": 62.85,
+            "test_accuracy": 62.09
+        }
+    }
+}

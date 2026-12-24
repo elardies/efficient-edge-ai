@@ -24,7 +24,7 @@ The results and learning curves are documented below.
 
 **Upcoming Work**
 
-Both models have been compressed with 8-bit quantization (see Phase 3), and the inference speed of all four versions has been measured (see Phase 4). The next stage is an analysis of the trade-offs between accuracy, storage requirements, and inference speed.
+Both models have been compressed with 8-bit quantization (see Phase 3), and the inference speed of all four versions has been measured (see Phase 4). All four have also been scored once on the official test set (see Phase 5). The next stage is an analysis of the trade-offs between accuracy, storage requirements, and inference speed.
 
 ## Technologies
 
@@ -83,7 +83,7 @@ CIFAR-10 contains 60,000 color images across 10 classes.
 
 The experiments use 40,000 training images and 10,000 validation images selected from the official 50,000-image training partition.
 
-The official 10,000-image CIFAR-10 test partition was not used for the reported validation results.
+The official 10,000-image CIFAR-10 test partition was not used for training, model selection, or the validation results. It was used once, at the end of the project, for the final scores in Phase 5.
 
 | Parameter                   | Value                   |
 | --------------------------- | ----------------------- |
@@ -249,6 +249,23 @@ Quantization made MobileNetV3-Small 2.87 times faster but did not change the med
 
 The MobileNetV3-Small speedup does not come only from using 8-bit numbers. Quantization also merges the batch normalization layers into the convolutions, while the 32-bit model runs them separately. The two effects were not measured separately.
 
+## Phase 5: Final Test
+
+**Status: Completed — December 2026**
+
+The 32-bit and 8-bit versions of both models were scored once on the 10,000 official CIFAR-10 test images. These images were not used for training, calibration, or choosing between models, and no model was changed after seeing the scores.
+
+| Model             | Version | Validation accuracy | Test accuracy |
+| ----------------- | ------- | ------------------: | ------------: |
+| SimpleCNN         | 32-bit  |              68.28% |    **68.55%** |
+| SimpleCNN         | 8-bit   |              68.26% |    **68.55%** |
+| MobileNetV3-Small | 32-bit  |              63.11% |        62.60% |
+| MobileNetV3-Small | 8-bit   |              62.85% |        62.09% |
+
+All test accuracies are within 0.8 percentage points of the validation accuracies, and SimpleCNN remains the more accurate model. Its lead over MobileNetV3-Small is 5.95 percentage points for the 32-bit versions and 6.46 for the 8-bit versions.
+
+On the test set, quantization did not change the accuracy of SimpleCNN and lowered that of MobileNetV3-Small by 0.51 percentage points.
+
 ## Reproducing the Experiments
 
 ### Requirements
@@ -317,6 +334,16 @@ python benchmark_latency.py
 
 The script saves the timings in `results/latency_results.json`. Add `--overwrite` to replace them.
 
+### Final Test
+
+After quantization, score the four models on the official test set:
+
+```bash
+python evaluate_test_set.py
+```
+
+The script first checks that the models reproduce their saved validation accuracies, then saves the test scores in `results/test_set_results.json`. It does not run the test again if that file exists. Use `--check-only` to run only the validation check.
+
 ### Analysis and Verification
 
 The repository includes scripts for:
@@ -330,7 +357,7 @@ Saved model checkpoints are stored locally and excluded from Git version control
 ## Limitations
 
 - Results are based on a single seeded training run per configuration.
-- All reported classification accuracies are validation accuracies, not official CIFAR-10 test accuracies.
+- Accuracies in Phases 2 and 3 are validation accuracies. The same validation images were used to select checkpoints and the learning rate, so the test accuracies in Phase 5 are the fairer final estimate.
 - Models were trained from random initialization rather than pretrained weights.
 - The architectures differ substantially in parameter count and design.
 - SimpleCNN and MobileNetV3 were trained on different devices, so their training times are not directly comparable.
