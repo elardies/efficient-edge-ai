@@ -1,5 +1,6 @@
 
 from pathlib import Path
+import argparse
 import time
 import json
 
@@ -7,6 +8,61 @@ import torch
 import torch.nn as nn
 from torchvision import models, datasets, transforms
 from torch.utils.data import DataLoader, random_split
+
+
+# RUN SETTINGS
+parser = argparse.ArgumentParser(description="Train MobileNetV3-Small on CIFAR-10.")
+parser.add_argument(
+    "--lr", type=float, default=0.001,
+    help="initial learning rate (default: 0.001)"
+)
+parser.add_argument(
+    "--scheduler", action="store_true",
+    help="reduce the learning rate with ReduceLROnPlateau"
+)
+parser.add_argument(
+    "--overwrite", action="store_true",
+    help="replace existing files from a run with the same settings"
+)
+args = parser.parse_args()
+
+if not 0 < args.lr < 1:
+    parser.error("--lr must be between 0 and 1")
+
+# Early stopping patience used in the original experiments
+patience = 7 if args.scheduler else 5
+
+
+# OUTPUT FILES (named after the settings, e.g. 0.001 -> lr001)
+lr_name = "lr" + f"{args.lr:.10f}".rstrip("0").split(".")[1]
+
+if not args.scheduler:
+    run_name = f"mobilenet_v3_{lr_name}"
+elif args.lr == 0.001:
+    run_name = "mobilenet_v3_scheduler"
+else:
+    run_name = f"mobilenet_v3_scheduler_{lr_name}"
+
+project_dir = Path(__file__).resolve().parent.parent
+checkpoint_path = project_dir / "checkpoints" / f"{run_name}_best.pth"
+results_path = project_dir / "results" / f"{run_name}_results.json"
+
+# Stop before training if this run would replace saved files
+if not args.overwrite:
+    existing_files = [
+        path for path in (checkpoint_path, results_path) if path.exists()
+    ]
+    if existing_files:
+        parser.error(
+            "these files already exist:\n  "
+            + "\n  ".join(str(path) for path in existing_files)
+            + "\nUse --overwrite to replace them."
+        )
+
+checkpoint_path.parent.mkdir(exist_ok=True)
+results_path.parent.mkdir(exist_ok=True)
+
+print("Run:", run_name)
 
 
 # REPRODUCIBILITY
@@ -67,18 +123,19 @@ print("Validation batches:", len(val_loader))
 # TRAINING SETUP
 criterion = nn.CrossEntropyLoss()
 
-optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
-scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-    optimizer,
-    mode="min",
-    factor=0.5,
-    patience=2
-)
+scheduler = None
+if args.scheduler:
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+        optimizer,
+        mode="min",
+        factor=0.5,
+        patience=2
+    )
 
 
 epochs = 30
-patience = 7
 epochs_without_improvement = 0
 
 best_val_loss = float("inf")
@@ -91,14 +148,6 @@ train_losses = []
 val_losses = []
 val_accuracies = []
 learning_rates = []
-
-project_dir = Path(__file__).resolve().parent.parent
-
-checkpoint_dir = project_dir / "checkpoints"
-checkpoint_dir.mkdir(exist_ok=True)
-
-results_dir = project_dir / "results"
-results_dir.mkdir(exist_ok=True)
 
 
 # TRAINING
@@ -156,7 +205,8 @@ for epoch in range(epochs):
     avg_val_loss = total_val_loss / len(val_data)
     val_accuracy = 100 * correct / len(val_data)
     learning_rates.append(optimizer.param_groups[0]["lr"])
-    scheduler.step(avg_val_loss)
+    if scheduler is not None:
+        scheduler.step(avg_val_loss)
 
     # TRACK BEST ACCURACY
     if val_accuracy > best_val_accuracy:
@@ -173,7 +223,7 @@ for epoch in range(epochs):
 
         torch.save(
             model.state_dict(),
-            checkpoint_dir / "mobilenet_v3_scheduler_best.pth"
+            checkpoint_path
         )
     else:
         epochs_without_improvement += 1
@@ -207,14 +257,14 @@ for epoch in range(epochs):
         "training_time_seconds": training_time,
         "epochs_completed": len(train_losses),
         "learning_rates": learning_rates,
-        "initial_learning_rate": 0.001,
-        "scheduler": "ReduceLROnPlateau",
-        "scheduler_factor": 0.5,
-        "scheduler_patience": 2,
-        "early_stopping_patience": 7,
+        "initial_learning_rate": args.lr,
+        "scheduler": "ReduceLROnPlateau" if args.scheduler else None,
+        "scheduler_factor": 0.5 if args.scheduler else None,
+        "scheduler_patience": 2 if args.scheduler else None,
+        "early_stopping_patience": patience,
     }
 
-    with open(results_dir / "mobilenet_v3_scheduler_results.json", "w") as f:
+    with open(results_path, "w") as f:
         json.dump(results, f, indent=4)
 
     # EARLY STOPPING

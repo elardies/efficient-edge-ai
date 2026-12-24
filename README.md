@@ -24,7 +24,7 @@ The results and learning curves are documented below.
 
 **Upcoming Work**
 
-The next stage will focus on model compression and inference benchmarking, followed by an analysis of the trade-offs between accuracy, storage requirements, and inference speed.
+Model compression has started with 8-bit quantization (see Phase 3). The next stage is inference benchmarking, followed by an analysis of the trade-offs between accuracy, storage requirements, and inference speed.
 
 ## Technologies
 
@@ -44,9 +44,9 @@ Completed exercises included tensor operations, automatic differentiation, manua
 
 A 1–8–1 multilayer perceptron was trained to approximate:
 
-[
+$$
 y = 3x + 2
-]
+$$
 
 **Experimental setup:**
 
@@ -168,33 +168,33 @@ The original MobileNetV3 checkpoint was selected for the primary model compariso
 
 #### SimpleCNN vs. MobileNetV3 — Validation Accuracy
 
-
+![SimpleCNN vs. MobileNetV3 validation accuracy](figures/model_validation_accuracy.png)
 
 #### Training Loss
 
-
+![SimpleCNN vs. MobileNetV3 training loss](figures/model_training_loss.png)
 
 #### Validation Loss
 
-
+![SimpleCNN vs. MobileNetV3 validation loss](figures/model_validation_loss.png)
 
 ### MobileNetV3 Hyperparameter Analysis
 
 #### Validation Accuracy Comparison
 
-
+![MobileNetV3 validation accuracy by learning-rate strategy](figures/mobilenet_validation_accuracy.png)
 
 #### Training Loss Comparison
 
-
+![MobileNetV3 training loss by learning-rate strategy](figures/mobilenet_training_loss.png)
 
 #### Validation Loss Comparison
 
-
+![MobileNetV3 validation loss by learning-rate strategy](figures/mobilenet_validation_loss.png)
 
 #### Learning-Rate Schedule
 
-
+![MobileNetV3 learning-rate schedule](figures/mobilenet_learning_rate.png)
 
 ### Checkpoint Verification
 
@@ -208,6 +208,29 @@ The verified accuracies were:
 | MobileNetV3-Small |                         63.11% |
 
 This confirms that the saved model weights reproduce the validation accuracies recorded during training.
+
+**Note on `baseline_cnn_original.pth`:** This local checkpoint comes from an earlier 10-epoch SimpleCNN run that used a different training/validation split. It scores 70.90% on the current validation split, but 8,017 of those 10,000 images were in its training data, so that score is not comparable with the results above. On its own validation split, it scored 66.23%.
+
+## Phase 3: Model Compression
+
+**Status: In progress — December 2026**
+
+### 8-bit Quantization
+
+The selected SimpleCNN and MobileNetV3-Small checkpoints were converted from 32-bit floating-point numbers to 8-bit integers using post-training static quantization. The models were not retrained.
+
+The value range of each layer was measured on 1,000 images from the training split. Accuracy was then measured on the same 10,000 validation images as in Phase 2, using the 8-bit checkpoints reloaded from disk.
+
+| Model             | Accuracy (32-bit) | Accuracy (8-bit) | Size (32-bit) | Size (8-bit) | Size reduction |
+| ----------------- | ----------------: | ---------------: | ------------: | -----------: | -------------: |
+| SimpleCNN         |            68.28% |           68.19% |     103.0 KiB |     31.0 KiB |          3.32× |
+| MobileNetV3-Small |            63.11% |           63.02% |   6,099.0 KiB |  1,611.4 KiB |          3.78× |
+
+Both models lost 0.09 percentage points of validation accuracy. The 8-bit model predicted the same class as the original on 97.93% of validation images for SimpleCNN and 93.17% for MobileNetV3-Small.
+
+The size reduction is below the theoretical 4× because bias values stay in 32-bit format and each file also stores scaling values and metadata.
+
+These results were measured with PyTorch 2.15.0 and its QNNPACK backend on a Linux x86-64 machine. Inference speed has not been measured yet.
 
 ## Reproducing the Experiments
 
@@ -244,12 +267,28 @@ Run the scripts with the working directory set to `experiments/`, because the cu
 ```bash
 cd experiments
 python baseline_cnn.py
-python mobilenet_v3.py
+python mobilenet_v3.py --lr 0.001
+python mobilenet_v3.py --lr 0.0001
+python mobilenet_v3.py --lr 0.001 --scheduler
 ```
 
-**Important:** Running these scripts starts a new training experiment and may overwrite checkpoints or result files if the output filenames are unchanged. Preserve existing results before retraining.
+The three MobileNetV3 commands correspond to the three learning-rate experiments above. Output files are named after the settings, for example `mobilenet_v3_lr001_best.pth` and `mobilenet_v3_lr001_results.json`.
 
-The MobileNetV3 script can be configured with different learning rates and scheduler settings to reproduce the experimental variants.
+Each script stops before training if its checkpoint or results file already exists. Add `--overwrite` to replace the existing files. For SimpleCNN, use `--name` to save a new run under a different name:
+
+```bash
+python baseline_cnn.py --name baseline_cnn_run2
+```
+
+### Quantization
+
+After training, create and evaluate the 8-bit models:
+
+```bash
+python quantize_models.py
+```
+
+The script saves the 8-bit checkpoints in `checkpoints/` and the measurements in `results/quantization_int8_results.json`. Add `--overwrite` to replace the files from an earlier run.
 
 ### Analysis and Verification
 
@@ -273,6 +312,6 @@ Saved model checkpoints are stored locally and excluded from Git version control
 
 ## Next Steps
 
-The next phase will investigate model compression, including techniques such as quantization, followed by inference benchmarking on consistent hardware.
+The next step is inference benchmarking of the 32-bit and 8-bit models on consistent hardware.
 
-The final analysis will examine the trade-offs among classification accuracy, model storage size, inference latency, and practical edge deployment constraints.this&#x20;
+The final analysis will examine the trade-offs among classification accuracy, model storage size, inference latency, and practical edge deployment constraints.

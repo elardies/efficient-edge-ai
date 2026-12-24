@@ -1,0 +1,28 @@
+{
+    "method": "post-training static quantization",
+    "backend": "qnnpack",
+    "calibration_images": 1000,
+    "validation_images": 10000,
+    "torch_version": "2.15.0",
+    "machine": "Darwin arm64",
+    "models": {
+        "SimpleCNN": {
+            "float_checkpoint": "baseline_cnn_best.pth",
+            "int8_checkpoint": "baseline_cnn_int8.pth",
+            "float_val_accuracy": 68.28,
+            "int8_val_accuracy": 68.26,
+            "prediction_agreement": 98.0,
+            "float_size_bytes": 105485,
+            "int8_size_bytes": 31759
+        },
+        "MobileNetV3-Small": {
+            "float_checkpoint": "mobilenet_v3_lr001_best.pth",
+            "int8_checkpoint": "mobilenet_v3_lr001_int8.pth",
+            "float_val_accuracy": 63.11,
+            "int8_val_accuracy": 62.85,
+            "prediction_agreement": 93.21,
+            "float_size_bytes": 6245339,
+            "int8_size_bytes": 1650115
+        }
+    }
+}

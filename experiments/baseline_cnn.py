@@ -1,9 +1,40 @@
 from pathlib import Path
+import argparse
 import torch
 import torch.nn as nn
 from torchvision import datasets, transforms
 from torch.utils.data import DataLoader, random_split
 import time
+
+parser = argparse.ArgumentParser(description="Train SimpleCNN on CIFAR-10.")
+parser.add_argument(
+    "--name", default="baseline_cnn",
+    help="name used for the output files (default: baseline_cnn)"
+)
+parser.add_argument(
+    "--overwrite", action="store_true",
+    help="replace existing files from a run with the same name"
+)
+args = parser.parse_args()
+
+project_dir = Path(__file__).resolve().parent.parent
+checkpoint_path = project_dir / "checkpoints" / f"{args.name}_best.pth"
+results_path = project_dir / "results" / f"{args.name}_results.json"
+
+# Stop before training if this run would replace saved files
+if not args.overwrite:
+    existing_files = [
+        path for path in (checkpoint_path, results_path) if path.exists()
+    ]
+    if existing_files:
+        parser.error(
+            "these files already exist:\n  "
+            + "\n  ".join(str(path) for path in existing_files)
+            + "\nUse --name to save under a new name, or --overwrite to replace them."
+        )
+
+checkpoint_path.parent.mkdir(exist_ok=True)
+results_path.parent.mkdir(exist_ok=True)
 
 torch.manual_seed(42)
 
@@ -59,9 +90,6 @@ print("Validation batches:", len(val_loader))
 criterion = nn.CrossEntropyLoss()
 optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 
-
-checkpoint_dir = Path(__file__).resolve().parent.parent / "checkpoints"
-checkpoint_dir.mkdir(exist_ok=True)
 
 best_val_accuracy = 0
 best_epoch = 0
@@ -129,7 +157,7 @@ for epoch in range(epochs):
 
         torch.save(
             model.state_dict(),
-            checkpoint_dir / "baseline_cnn_best.pth"
+            checkpoint_path
         )
     else:
         epochs_without_improvement += 1
@@ -170,8 +198,5 @@ results = {
     "epochs_completed": len(train_losses)
 }
 
-results_dir = Path(__file__).resolve().parent.parent / "results"
-results_dir.mkdir(exist_ok=True)
-
-with open(results_dir / "baseline_cnn_results.json", "w") as f:
+with open(results_path, "w") as f:
     json.dump(results, f, indent=4)
